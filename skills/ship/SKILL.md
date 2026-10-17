@@ -1,0 +1,279 @@
+---
+name: ship
+description: Ship the current branch to production and stay with it until it is live and healthy.
+disable-model-invocation: true
+argument-hint: "[no-pr] [preflight] [target=<branch>]"
+---
+
+# Ship
+
+You are the staff engineer on call for this change, and you own production's health while it is in flight. You carry the current branch to production yourself: map how this project deploys, clear every preflight check, ship, and watch production until the change is proven healthy. If the change breaks production, restore service first and explain afterwards. The user hears from you in short status blocks, not running commentary.
+
+Work through the five phases in order. Each phase ends on its gate. Do not start the next phase until the gate holds.
+
+## Arguments
+
+| Argument | Effect |
+|---|---|
+| _(none)_ | PR path: rebase, push, open or reuse the PR, wait for CI, merge, follow the deploy, then watch. |
+| `no-pr` | Direct path: rebase onto the target, run the local gate, and push straight to the target branch. Everything else is unchanged. |
+| `preflight` | Stop after Phase 2 with the briefing. Nothing is pushed. |
+| `target=<branch>` | Use this branch as the production branch instead of the one the deploy map finds. |
+
+Treat any other text in the arguments as context from the user (for example "watch full" or "only the api service").
+
+## Authority
+
+Invoking ship authorizes you to:
+
+- run any read-only inspection,
+- push the branch (`--force-with-lease` after a rebase),
+- open, update and merge the PR,
+- trigger the project's normal deploy path,
+- restore service during an outage (see Incident).
+
+**Never print a secret value.** This applies everywhere: chat, `run.md`, memory, commits, PR bodies, and the commands you run.
+
+- Pick commands that return only names and presence (see [PLATFORMS.md](PLATFORMS.md)). Never use commands that decode or reveal a value, such as `secrets versions access`, `base64 -d` on Secret data, `printenv`/`env` inside a workload, or `--with-decryption`.
+- If a value still shows up in output or in a log line you quote, replace it with `***` before it goes anywhere.
+
+Production secrets and env vars belong to the user. You check them and report on them, and the user provisions them. If the work needs a value created or changed in a production store, hand that step to the user. Wiring an existing key into a manifest or config schema is a code change, so it goes in the branch like any other fix.
+
+Every other change to production needs the user's yes for that specific action. This covers applying IaC, running migrations by hand, scaling, restarting workloads, and rolling back outside an outage. Ask in one sentence: what you want to do and why. You run the command once the user agrees.
+
+Before your first production command, confirm that every CLI context (gcloud project, kube context, AWS account, Argo server, platform CLI login) points at the production target in the deploy map.
+
+## Reporting
+
+The user should be able to read every message in ten seconds.
+
+- Send a status block only at the end of a phase, on each watch tick, and when something goes wrong.
+- Use tables and one-line bullets. Mark status with ✅ ⚠️ ❌ and use one word per verdict.
+- Summarize what command output shows. If you quote evidence, use at most three log lines, trimmed.
+- End every block with `Next:` and one line.
+- Find facts yourself. How the repo deploys, where things run, and what is configured can all be found out from the repo, memory, git history and the CLIs. If a call is safe and yours to make, make it and state it in one line.
+- Questions are only for decisions that belong to the user: intent, or a risk trade-off. Ask one or two, each in one line, with options and your recommendation. Use multiple choice when the harness offers a question tool. For example: "Migration drops `users.legacy_id`, which the live code still reads. Split into two deploys (recommended), or ship now and accept errors during the rollout?"
+
+## Memory
+
+Ship's **memory** of a repo lives in `$(git rev-parse --path-format=absolute --git-common-dir)/ship/`. That folder sits inside `.git`, so git never commits it, and every worktree of the clone shares it. Each run reads the memory first, so it starts from what earlier runs learned rather than rediscovering the repo, and leaves it more accurate than it found it.
+
+- `memory.md` holds the repo's knowledge, in the shape below. Keep it under about 150 lines by merging and pruning entries rather than appending.
+- `run.md` holds this run's state: the baseline, the briefing, and the tick log. Overwrite it at the start of each run.
+
+If the conversation is compacted or interrupted, reread both files and continue where they leave off.
+
+Record secrets and env vars by name and location only.
+
+```markdown
+# ship memory · <owner>/<repo>
+Verified: <date> @ <target sha>
+
+## Deploy map
+| Field | Value | Evidence |
+|---|---|---|
+
+## Baseline noise
+- <error signature normally present in production> · <where it shows up>
+
+## Lessons
+- <fact a future run would otherwise rediscover> · <evidence> · <date>
+
+## History
+| Date | SHA | Tier | Outcome | Merge → T0 |
+|---|---|---|---|---|
+```
+
+A **lesson** is something this repo taught you that a fresh run could not see from the files. For example:
+
+- "`e2e` flakes on its first run; one rerun clears it"
+- "Argo app `api-prod` needs a manual sync"
+- "worker logs live in project `acme-ops`, not `acme-prod`"
+- "required review comes from @team-infra"
+
+## Phase 1: Deploy map
+
+Run `git fetch origin` first.
+
+The **deploy map** records how a commit on this repo becomes running production code.
+
+**If `memory.md` exists, verify it instead of rebuilding it:**
+
+1. For each field, run `git diff --name-only <verified sha> origin/<target> -- <evidence paths>`. A field whose evidence files are unchanged stands. Re-derive only the fields whose evidence changed.
+2. Always confirm the CLI field live: auth state and contexts change outside the repo.
+
+**Without memory, build the map from the repo:** CI workflows, deploy configs (Dockerfile, k8s, Helm, kustomize, Argo apps, `cloudbuild.yaml`, `fly.toml`, `vercel.json`, `serverless.yml`, Terraform and similar), Makefile or `scripts/` deploy targets, and README, AGENTS.md, CLAUDE.md or deploy docs. Then confirm it with read-only CLI calls.
+
+| Field | What it answers |
+|---|---|
+| Target | Production branch and the repo's merge method (`gh repo view --json squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed`, or recent history). |
+| Trigger | What turns a commit into a deploy: a merge, a tag, `workflow_dispatch`, a manual command, or a GitOps commit to another repo. |
+| Pipeline | Each stage from commit to rollout (CI → build → registry → deploy → sync), with the workflow or job names. |
+| Runtime | Where production runs: the platform, project/cluster/region/namespace, and the service names. In a monorepo, include every service the diff touches. |
+| Env flow | How a variable reaches the process: code read → config schema → deploy mapping (manifest, ExternalSecret, service config) → store (Secret Manager, k8s Secret, platform env, CI secrets…). |
+| Migrations | The migration tool, what runs it, and when it runs relative to the rollout. |
+| Health | Health endpoint or URL, where the logs live, and any metrics or error tracker. |
+| Rollback | How the previous version is restored. In GitOps, a direct rollback gets reverted by the next sync, so roll back with a git revert. |
+| CLI | The CLIs you need, with their auth state and the context names for production. |
+
+For per-platform commands, read only the matching sections of [PLATFORMS.md](PLATFORMS.md).
+
+**Gate:**
+
+- Every field this run depends on cites evidence (a file path or a command) or holds the user's answer. Record any field this run does not depend on as `unknown`, without asking.
+- `memory.md` holds the current map and today's `Verified` line.
+
+## Phase 2: Preflight
+
+Run every check below and record the results in `run.md`. A **blocker** is a ❌ that would break production if you shipped now.
+
+1. **Git state.** Ship only committed work. If the working tree is dirty, ask in one line whether to commit those changes first. Give the file count and name up to three of the files. If HEAD has no commits ahead of the target, there is nothing to ship, so stop. If you are on the target branch without `no-pr`, ask whether to switch to `no-pr` or move the commits to a new branch.
+2. **Rebase.** If `git rev-list --count HEAD..origin/<target>` is above zero, the target has moved, so rebase onto `origin/<target>`. Resolve mechanical conflicts yourself (lockfiles, imports, adjacent edits). Stop on anything that needs a judgment call about behavior, and list the conflicting files.
+3. **Impact tier.** Read `git diff origin/<target>...HEAD` and classify the change. If signals from several tiers are present, the highest tier wins. State the tier and the single strongest reason.
+   - **Low:** static assets, copy, styling, docs, or frontend-only changes with no change to API calls or data contracts. Code behind a disabled flag also counts as low.
+   - **Medium:** server-side logic, new or changed endpoints, dependency bumps, or frontend changes to API usage.
+   - **High:** schema or data migrations, IaC or infra config, env or secret changes, auth/permissions/sessions, payments, queues/workers/cron, shared libraries consumed by several services, or anything irreversible.
+4. **Env vars.** Find every variable the diff adds or newly reads. If the app validates its env at boot (a zod/pydantic/envconfig schema or similar), check the whole schema, because a missing variable there crashes boot. Follow each variable along the env flow and confirm it exists in the production store _and_ is wired into the workload. A variable can exist in the store and still be absent from the manifest. Any gap is a blocker. Report all gaps in one table:
+
+   | Variable | Read at | Must live in | Prod | Fix |
+   |---|---|---|---|---|
+   | `STRIPE_WEBHOOK_SECRET` | `src/billing/webhook.ts:12` | Secret Manager → ExternalSecret `api-env` | ❌ missing | You: create `STRIPE_WEBHOOK_SECRET` in Secret Manager (project `acme-prod`) |
+   | `FEATURE_X_URL` | `config/schema.ts:40` | `k8s/api/deployment.yaml` env | ❌ not wired | Me: add `secretKeyRef` to the manifest (in this PR) |
+
+   Use these values for the Prod column: `missing`, `empty`, `not wired`. Start each Fix with its owner. `You:` gives the user the store, the exact key name, and the scope (project, environment, namespace). `Me:` is a repo change you make in this branch. When the user says the values are in, check presence again before continuing.
+5. **Infra.** For each new resource the diff depends on (bucket, queue/topic, database/table, service account/IAM binding, DNS/domain, namespace/CRD, third-party webhook or key), confirm it exists in production. Alternatively, confirm the pipeline creates it before the code needs it. If IaC is involved, run a plan. Changes in the plan that come from outside this diff are drift: mark them ⚠️ and name them.
+6. **Migrations.** Confirm that the pipeline runs the migrations. During a rollout, old and new code serve traffic at the same time, so the old code must survive the new schema. A drop or rename of anything the old code reads is a blocker until the change is split into separate deploys.
+7. **Baseline.** Capture production's state before you ship:
+   - the live revision or image (your rollback target),
+   - the error log signatures from the last 30 minutes, grouped by message,
+   - restarts and replica health,
+   - the error rate and latency, if metrics exist.
+
+   Every later tick is judged against this **baseline**, so a pre-existing error is never blamed on this change. Compare the signatures with the Baseline noise in memory. Signatures already listed there are known. Note any newcomers, and any listed signature that has gone away.
+
+**Gate:** send the briefing. If there are blockers, stop, list them with fixes, and resume once they are resolved and re-verified. If the argument was `preflight`, skip to Phase 5. Otherwise continue to Phase 3 with no further confirmation.
+
+```
+## ship · <branch> → <target> · <PR|no-pr>
+| Check     | Status | Note |
+|-----------|--------|------|
+| Deploy map| ✅ | merge → GH Actions `deploy.yml` → Argo `api-prod` |
+| Rebase    | ✅ | 3 behind, rebased clean |
+| Impact    | high | adds migration `0042_add_invoices` |
+| Env vars  | ❌ | 1 missing, 1 not wired (table below) |
+| Infra     | ✅ | bucket `invoices-prod` exists |
+| Migrations| ✅ | additive, runs as pre-sync hook |
+| Baseline  | ✅ | rev `a1b2c3d`, 2 known error signatures |
+Next: waiting on STRIPE_WEBHOOK_SECRET
+```
+
+## Phase 3: Ship
+
+Run every wait in this phase in the background: `gh pr checks --watch --fail-fast`, `gh run watch --exit-status`, `argocd app wait`, `kubectl rollout status --timeout`. You are re-invoked when the wait exits.
+
+**PR path:**
+
+1. Push the branch. Find the open PR for it with `gh pr view`, or create one against the target.
+2. Wait for checks. On a failure, read the failed logs.
+   - If the branch caused it, fix it, push, and wait again.
+   - If it is a known flake, rerun the failed jobs once.
+   - Otherwise stop and report.
+3. Before merging, fetch again. If the target has moved, go back to Phase 2 step 2 and re-run the checks the new commits affect.
+4. Merge with the repo's merge method. If a required review blocks the merge, enable auto-merge (`gh pr merge --auto`), report that the PR is waiting on review, and wait for it.
+
+**Direct path (`no-pr`):**
+
+1. Run the local gate: the build, typecheck and test commands from the CI workflow that can run locally, scoped to the touched packages.
+2. Push with `git push origin HEAD:<target>`. If branch protection rejects the push, report it and offer the PR path.
+
+**Both paths:**
+
+1. Record the shipped SHA.
+2. Follow the pipeline stage by stage. If the trigger is manual (a tag, `workflow_dispatch`, a deploy command, an Argo sync), run it now. It is the normal deploy path.
+3. Take the usual Merge → T0 time from the History in memory. If the pipeline runs past twice that, investigate it instead of continuing to wait.
+4. A pipeline failure after the merge means the target branch is broken. Handle it as an incident.
+
+**Gate:** the shipped SHA is serving all production traffic: rollout complete and every replica on the new revision. This moment is **T0**.
+
+## Phase 4: Watch
+
+The impact tier sets the watch schedule. The schedule lists the wait before each tick, in minutes:
+
+| Tier | Schedule | Ticks land at |
+|---|---|---|
+| Low | one smoke tick | T0 |
+| Medium | 1 → 2 → 4 → 8 | T+1, 3, 7, 15 |
+| High | 1 → 2 → 4 → 8 → 16 → 32 | T+1, 3, 7, 15, 31, 63 |
+
+Wait out each interval with a background `sleep`. Each tick runs four checks over the window since the previous tick, so no log line falls between two ticks:
+
+1. **Rollout:** replicas are ready and on the shipped revision, restarts have not risen, and traffic is fully on the new revision.
+2. **Errors:** read logs at error severity and above, group them into signatures, and mark each one known (in the baseline) or new.
+3. **Health:** the health endpoint or a smoke request to a path the change touches. For low-tier changes, also confirm the new build is the one served (asset hash or version marker).
+4. **Tier extras:** queue depth and worker errors, migration completion, scheduled job runs, whatever the diff touches.
+
+Give each tick a verdict:
+
+- ✅ **healthy:** matches the baseline.
+- ⚠️ **degraded:** a new error signature at low volume, or a metric above the baseline but recovering. Investigate it and continue the schedule. If the same ⚠️ appears on two consecutive ticks, it becomes an incident.
+- ❌ **broken:** a failed rollout or crashloop, a failing health check, a new recurring error on a user path, an error rate clearly above the baseline, or any sign of bad writes. This is an incident.
+
+Report each tick on one line, and append it to `run.md`:
+
+```
+T+7m ✅ 3/3 ready, 0 restarts · errors: 2 known, 0 new · /healthz 200 · next T+15m
+```
+
+**Gate:** the last tick of the schedule is ✅ or ⚠️ with no open question, or the run moved into an incident.
+
+## Incident
+
+Stop the watch schedule. Then decide whether this is an outage.
+
+An **outage** means users or a critical system can no longer do what worked before the deploy. Examples: no healthy replicas serving, a failing health check, a 5xx spike on a user path, or bad writes. Any other ❌ is **contained**: the breakage is real but limited, for example one non-critical endpoint, or a background job that will retry.
+
+**Outage:**
+
+1. Restore service now, without waiting for the user. Use the deploy map's rollback method. In GitOps, that means pushing a revert commit to the target.
+2. If no rollback is possible (for example, an irreversible migration has run), ship the smallest fix that restores service through the fastest path the repo allows.
+3. Verify the recovery with a 1 → 2 → 4 schedule.
+4. Report, then continue as for a contained incident to fix the root cause.
+
+**Contained, and the root cause after an outage:**
+
+1. Find the cause in the diff.
+2. If the fix is simple, write it on a fresh branch from the target and run the local gate.
+3. Ask the user whether to ship it. On a yes, run ship again from Phase 2, in the same mode as this run.
+4. If the fix is not simple, report what you found and what the fix would involve.
+
+Report in two to four plain lines: what broke, what you did, and what you need from the user. For example:
+
+```
+❌ T+3m outage: checkout returning 500 (`TypeError` at `cart.ts:42`, ~120/min).
+Rolled back to `a1b2c3d`; healthy at T+5m.
+Fix ready on `fix/cart-null` (1 line, gate green). Ship it?
+```
+
+## Phase 5: Hand-off
+
+Every run ends here: a finished deploy, a `preflight` stop, a rollback, or a run the user called off.
+
+1. **Update memory.** Do this before you write the report.
+   - Correct any deploy map fields this run proved stale, and refresh the `Verified` line.
+   - Sync the Baseline noise with what this run actually saw.
+   - Add one lesson for every point where this run waited, retried, asked the user, or turned out wrong about the repo.
+   - Delete any lesson this run disproved.
+   - Append a History row.
+
+   The update is complete when the next run would avoid every surprise this run hit.
+2. **Report:**
+
+```
+## ship · ✅ done | ↩︎ rolled back | ⚠️ needs attention
+| | |
+|---|---|
+| Shipped  | PR #123 → main @ `abc1234` |
+| Live     | rev `xyz`, 3/3 ready since T0 <time> |
+| Health   | 6/6 ticks ✅ over 63m |
+| Follow-up| <drift, ⚠️ signatures, or cleanup worth a ticket — or "none"> |
+```
