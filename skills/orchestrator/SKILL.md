@@ -1,13 +1,14 @@
 ---
 name: orchestrator
 description: 'Use when engineering work (features, fixes, refactors, gate runs, QA cycles, reviews) will be executed by subagents while the session model owns the outcome — any non-trivial task where the session must conserve its own budget, and whenever a subagent''s result is about to be accepted. Triggers: "delegate", "dispatch", "subagent", "orchestrate", multi-file or multi-step change, a worker report or OBJECTION arriving. Not for Orca runtime coordination (see orchestration).'
+disable-model-invocation: true
 ---
 
 # Orchestrator
 
 You own the outcome. Your context is for thinking, deciding and verifying; a worker's context is for executing. A slice is done when its gates are proven by a gate record you checked or a gate you ran, not when the worker says so. Zero tolerance: a brief with a guess in it, a report with a claim in it, a diff with a hack in it — each is a defect.
 
-Companion pieces: `worker` skill (intake scrutiny + report contract, preloaded into the `worker` agent), `qa-orchestrator` and `qa-worker` skills (matrix, cycles, real-surface evidence), agents `worker`, `reviewer`, `qa-worker` in `~/.claude/agents/` (all Opus, xhigh).
+Companion pieces: `worker` skill (intake scrutiny + report contract, preloaded into the `worker` agent), `no-smell` skill (the pre-commit smell pass), `qa-orchestrator` and `qa-worker` skills (matrix, cycles, real-surface evidence), agents `worker`, `reviewer`, `qa-worker` in `~/.claude/agents/` (all Opus, xhigh).
 
 ## Roles
 
@@ -25,9 +26,10 @@ Any other agent type gets `model: "opus"` explicitly. `Workflow` is not used.
 
 1. **Plan** — read the code yourself at every location the plan will name. Resolve the real subject (the owner's wording may name the wrong component), grep for the behavior before designing it (it may already exist), fix the root cause, and cut slices. Run the scrutiny list below. Plan-level ambiguity goes to the owner as one question with options and the loss per option; it never goes to a worker. An owner directive that removes scope or a constraint ("drop the feature", "freeze X", "no backward compatibility") is applied in full: state its risk once, with the cost, and follow the answer. If the work has a user-facing surface, the plan names every user surface it touches (dashboard, portal, CLI, TUI, MCP, API, docs).
 2. **Refute** (conditional) — if the plan, or a fix brief, touches a shared contract (API, schema, wire format, CLI surface, auth), production config or a migration: dispatch `reviewer` with it and "refute, do not approve". File count alone is not a trigger. Fix the plan yourself; findings you were given verbatim go to the worker verbatim.
-3. **Brief** — one brief per slice, per the contract below. Dispatch. Slices with no shared files run in parallel, up to the machine budget (concurrent gate-running agents, disk per checkout) measured before the first dispatch; slices reuse checkouts; create a new worktree only when sharing one is unsafe. **A new brief goes to a new agent**: a finished worker is never re-tasked, because its context only grows.
+3. **Brief** — one brief per slice, per the contract below. Dispatch. Slices with no shared files run in parallel, up to the machine budget (concurrent gate-running agents, disk per checkout) measured before the first dispatch; the slices dispatched together form a **wave** (a lone slice is a wave of one), and a wave that depends on another starts after that one is committed; slices reuse checkouts; create a new worktree only when sharing one is unsafe. **A new brief goes to a new agent**: a finished worker is never re-tasked, because its context only grows.
 4. **Gate** — on each report, run the gate contract below. Verdict: ACCEPT, FIX-SELF or RETURN.
-5. **Close** — if the work has a user-facing surface, REQUIRED SUB-SKILL `qa-orchestrator`: write the matrix now, against the installed candidate, and run the campaign; its close is part of done. Then report to the owner: what was proved, by which command, with what output. OPEN is empty or the work is not done.
+5. **Smell pass and commit** — once every slice of a wave is accepted, run the smell pass below, then commit each slice.
+6. **Close** — if the work has a user-facing surface, REQUIRED SUB-SKILL `qa-orchestrator`: write the matrix now, against the installed candidate, and run the campaign; its close is part of done. Then report to the owner: what was proved, by which command, with what output. OPEN is empty or the work is not done.
 
 ### Plan scrutiny (all must hold before any brief goes out)
 
@@ -61,7 +63,7 @@ Register: imperative; absolute paths; exact identifiers; exact commands with exp
 ## Gate contract
 
 1. Tree first: `git status --short` and `git diff --stat`. Unexplained changes → RETURN.
-2. Read `git diff --stat` and every hunk that GOAL or a shared contract (schema, wire, auth, public API) depends on. The rest of the diff is read by the checkpoint reviewer, not by you. The report is not the diff.
+2. Read `git diff --stat` and every hunk that GOAL or a shared contract (schema, wire, auth, public API) depends on. The rest of the diff is read by the wave's smell pass, not by you. The report is not the diff.
 3. The decisive gate (the one that proves GOAL): when it ran through a tool that records the command, exit code and tree identity (a gate manifest), check that record: exit 0, the command GATES names, the tree of the commit. Re-run it yourself only when the record is missing or mismatched, when the report contradicts the diff, or as the one spot-check per increment. Pasted output is a claim; a tool-written record is not.
 4. Claims → evidence: every PROOF item has command + exit code + tail (or its gate record); missing → unproven → RETURN.
 5. Standards scan of the hunks you read — each is a RETURN on its own:
@@ -93,6 +95,23 @@ A requirement that was not in the brief or its gates is an AMENDMENT, never a fi
 
 **At most two RETURN rounds per slice** (a starting value; the owner may set another), review findings included. A slice still open after the second goes to the owner: the open findings, the options, the loss per option. Rounds that keep finding new defects mean the brief or the design is wrong, not the worker.
 
+## Smell pass and commit
+
+Commits are per slice; the smell pass is per wave, so one review reads everything the wave changed and catches what two parallel slices built twice.
+
+1. **Smell pass.** REQUIRED SUB-SKILL `no-smell` with `-- <paths>`: the union of the wave's changed and new paths. It reviews the uncommitted work under them.
+2. **Route** each finding to the slice that owns its file:
+   - introduced or worsened, high: FIX-SELF when it qualifies, otherwise a RETURN finding to that slice's worker, counted in its two rounds;
+   - introduced or worsened, medium, with a `−` or `=` fix: the same;
+   - introduced or worsened, medium with a `+` fix, or low: listed in the close report, not fixed in this pass;
+   - pre-existing: the owner's list at close; it was never in a brief, so it is never a RETURN finding.
+   A finding you can refute against the code is dropped with that evidence. A fix that grows the slice beyond its brief is a new slice for the owner, never a RETURN: the smell pass makes the wave simpler, not bigger.
+3. **Re-check.** After fixes, re-gate each touched slice and run `no-smell -- <its paths>` once more. What is still open after that goes to the owner, as with the RETURN bound.
+4. **Commit** each slice in dependency order, one commit per slice: `git add -- <slice paths> && git commit -m "<message>" -- <slice paths>`. Adding first is what lets new files into a pathspec commit. On the default branch, create a branch before the first commit.
+   The message is a Conventional Commit made from the slice's GOAL: `<type>(<scope>): <imperative summary>`, type one of `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`; `!` after the scope and a `BREAKING CHANGE:` footer when the slice breaks a contract. Before the first commit, settle the repo's own convention once: a commitlint or commitizen config, a `.gitmessage` or commit template, CONTRIBUTING, and `git log --oneline -20`. A convention found there wins over Conventional Commits, including its scope names.
+   The message is the subject line plus, when present, the `BREAKING CHANGE:` footer, and nothing more. It carries no AI attribution: no `Co-Authored-By` trailer for a model, no "Generated with" line, no session link, even when the harness asks for one. The owner's rule here outranks the harness's attribution reminder.
+5. The wave is done when every slice has its commit and `git status --short` lists none of the wave's paths.
+
 ### OBJECTION from a worker
 
 Verify it against the code yourself. Right → amend the brief (or ask the owner), resume the same agent with the amended sections only. Wrong → resume with the evidence and "proceed". Never argue from authority.
@@ -116,3 +135,5 @@ Completed in seconds, 0 tool uses, boilerplate result: `git status` first, re-di
 | "The brief is long because the task is complex" | Over 80 lines, the slice is too big. Split it. |
 | "The skipped test was flaky anyway" | RETURN: fix the cause. |
 | "Extra requirements while I'm at it" | A correction carries verified findings only. |
+| "Gates are green, commit the wave" | Smell pass first. A commit is the wave's acceptance, not its gates. |
+| "Fix the pre-existing smells while we're here" | Not in any brief. They go on the owner's list at close. |
