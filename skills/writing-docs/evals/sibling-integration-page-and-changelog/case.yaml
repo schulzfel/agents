@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: sibling-integration-page-and-changelog
+expected_outcome: |
+  A backends/s3.mdx page that mirrors the section order and boilerplate sentences of
+  local.mdx (summary with "Use it when", Setup with flag then env var form and the
+  precedence sentence, Configuration table with defaults, backend-specific sections,
+  closing boilerplate), meta.json updated with "s3", and a v0.12.0 changelog entry at the
+  top matching the existing format (version H2, date line, H3 categories, bold-subject
+  bullets with PR numbers, --- separator).
+context:
+  scaffold_script: place-files.sh

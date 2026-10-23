@@ -1,0 +1,45 @@
+---
+title: "Local"
+navTitle: "Local"
+---
+
+The local backend stores snapshots as files in a directory on the machine running pgsnap. It is the default. Use it for development, single-host CI runners, and anywhere the snapshot store does not need to be shared.
+
+## Setup
+
+```bash
+pgsnap --backend local --store ~/.pgsnap snapshot mydb
+```
+
+Or use environment variables for CI/scripts:
+
+```bash
+export PGSNAP_BACKEND=local
+export PGSNAP_STORE=~/.pgsnap
+pgsnap snapshot mydb
+```
+
+The `--backend` flag takes precedence over `PGSNAP_BACKEND`.
+
+## Configuration
+
+<table>
+  <thead>
+    <tr><th>Variable</th><th>Description</th><th>Default</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>PGSNAP_STORE</code></td><td>Directory that holds snapshot files</td><td><code>~/.pgsnap</code></td></tr>
+    <tr><td><code>PGSNAP_COMPRESSION</code></td><td>Compression for snapshot files: <code>zstd</code>, <code>gzip</code>, or <code>none</code></td><td><code>zstd</code></td></tr>
+    <tr><td><code>PGSNAP_KEEP</code></td><td>Number of snapshots to keep per database before <code>pgsnap prune</code> deletes the oldest</td><td><code>20</code></td></tr>
+  </tbody>
+</table>
+
+## Layout
+
+Each snapshot is one `<name>.pgsnap` file plus a `<name>.json` manifest in `<store>/<database>/`. The manifest holds the schema hash, row counts, and the server version, so `pgsnap list` and `pgsnap diff --schema-only` never open the data file.
+
+## Permissions
+
+The store directory is created with mode `0700` on first use. Snapshot files inherit the directory's permissions. pgsnap never changes permissions on an existing directory.
+
+When enabled, pgsnap reads and writes snapshots in the store directory instead of a remote backend. All commands work identically.

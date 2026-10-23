@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: feature-page-from-help
+expected_outcome: |
+  A docs/content/docs/diff.mdx feature page with title/navTitle frontmatter, a one-to-three
+  sentence summary, runnable bash blocks with aligned comments, a flags table, sub-sections
+  for schema diff, data diff and baseline files, an output format section, stated limits
+  (row cap, large tables, unlogged tables, exit codes) and no filler prose.
+context:
+  scaffold_script: place-files.sh

@@ -8,7 +8,7 @@ Fill every `{{slot}}`, delete the guidance in parentheses, and save everything b
 Build a high-fidelity, self-contained HTML prototype of {{the feature, in the app's own navigation terms}} for {{app}}. Repo: `{{absolute repo root}}` (branch `{{branch}}`); paths below without a leading `/` are relative to it. The owner will ratify what the prototype shows and the implementation will copy it 1:1, so every label, layout, state and refusal message you render is a product decision. Make each one deliberately, in the app's existing voice.
 
 OUTPUT: one self-contained HTML file at
-`.superpowers/prototypes/{{YYYY-MM-DD}}-{{feature}}-ui-prototype/content/{{feature}}-ui-prototype-v1.html`
+`.artifacts/prototypes/{{YYYY-MM-DD}}-{{feature}}-ui-prototype/content/{{feature}}-ui-prototype-v1.html`
 Change no other file in the repository. Your scratch goes in `scratch/`, beside `content/` and this brief.
 
 ## Read first, in this order

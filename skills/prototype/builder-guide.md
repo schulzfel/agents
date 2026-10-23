@@ -13,7 +13,7 @@ The brief names the project's previous prototypes, when it has any. They are you
 ## Where it lives
 
 ```
-.superpowers/prototypes/<YYYY-MM-DD>-<feature>-ui-prototype/
+.artifacts/prototypes/<YYYY-MM-DD>-<feature>-ui-prototype/
   brief.md                                  your brief
   content/<feature>-ui-prototype-v1.html    the prototype, one self-contained file
   scratch/                                  your flow checks and screenshots

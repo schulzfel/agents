@@ -129,7 +129,7 @@ Run every check below and record the results in `run.md`. A **blocker** is a ❌
 
 1. **Git state.** Ship only committed work. If the working tree is dirty, ask in one line whether to commit those changes first. Give the file count and name up to three of the files. If HEAD has no commits ahead of the target, there is nothing to ship, so stop. If you are on the target branch without `no-pr`, ask whether to switch to `no-pr` or move the commits to a new branch.
 2. **Rebase.** If `git rev-list --count HEAD..origin/<target>` is above zero, the target has moved, so rebase onto `origin/<target>`. Resolve mechanical conflicts yourself (lockfiles, imports, adjacent edits). Stop on anything that needs a judgment call about behavior, and list the conflicting files.
-3. **Impact tier.** Read `git diff origin/<target>...HEAD` and classify the change. If signals from several tiers are present, the highest tier wins. State the tier and the single strongest reason.
+3. **Impact tier and footprint.** Read `git diff origin/<target>...HEAD` and classify the change. If signals from several tiers are present, the highest tier wins. State the tier and the single strongest reason. Also record the change's **footprint**: the services, routes, jobs, tables and source files the diff touches. The watch is scoped to the footprint.
    - **Low:** static assets, copy, styling, docs, or frontend-only changes with no change to API calls or data contracts. Code behind a disabled flag also counts as low.
    - **Medium:** server-side logic, new or changed endpoints, dependency bumps, or frontend changes to API usage.
    - **High:** schema or data migrations, IaC or infra config, env or secret changes, auth/permissions/sessions, payments, queues/workers/cron, shared libraries consumed by several services, or anything irreversible.
@@ -171,6 +171,8 @@ Next: waiting on STRIPE_WEBHOOK_SECRET
 
 Run every wait in this phase in the background: `gh pr checks --watch --fail-fast`, `gh run watch --exit-status`, `argocd app wait`, `kubectl rollout status --timeout`. You are re-invoked when the wait exits.
 
+**Other deploys in flight.** Every run watches its own footprint, independently of the others. Another run's watch never delays yours. Hold back only while another rollout to the same service is actually moving, that is, while its pipeline is running or the replicas are on mixed revisions. Two rollouts that overlap cannot be told apart. Once that deploy reaches its T0, go. If the pipeline already queues deploys (a concurrency group, an Argo sync), merge and let it queue.
+
 **PR path:**
 
 1. Push the branch. Find the open PR for it with `gh pr view`, or create one against the target.
@@ -207,10 +209,10 @@ The impact tier sets the watch schedule. The schedule lists the wait before each
 
 Wait out each interval with a background `sleep`. Each tick runs four checks over the window since the previous tick, so no log line falls between two ticks:
 
-1. **Rollout:** replicas are ready and on the shipped revision, restarts have not risen, and traffic is fully on the new revision.
-2. **Errors:** read logs at error severity and above, group them into signatures, and mark each one known (in the baseline) or new.
-3. **Health:** the health endpoint or a smoke request to a path the change touches. For low-tier changes, also confirm the new build is the one served (asset hash or version marker).
-4. **Tier extras:** queue depth and worker errors, migration completion, scheduled job runs, whatever the diff touches.
+1. **Rollout:** replicas are ready and running a revision that contains the shipped SHA (a later deploy on top still counts), restarts have not risen, and traffic has fully moved over.
+2. **Errors:** read logs at error severity and above, group them into signatures, and mark each one known (in the baseline) or new. A new signature is yours when it traces to your footprint: a stack frame in a changed file, or a route, job or table the diff touches. A new signature that traces to another deploy gets one line in the tick and stays out of your verdict.
+3. **Health:** the health endpoint and a smoke request to each route in the footprint. For low-tier changes, also confirm the new build is the one served (asset hash or version marker).
+4. **Footprint extras:** queue depth and worker errors, migration completion, scheduled job runs, whatever else the diff touches.
 
 Give each tick a verdict:
 
@@ -229,6 +231,8 @@ T+7m ✅ 3/3 ready, 0 restarts · errors: 2 known, 0 new · /healthz 200 · next
 ## Incident
 
 Stop the watch schedule. Then decide whether this is an outage.
+
+An outage belongs to everyone. Restore service whichever deploy caused it, by rolling back to the last revision before the change the evidence points at. A contained problem belongs to the run whose footprint it traces to.
 
 An **outage** means users or a critical system can no longer do what worked before the deploy. Examples: no healthy replicas serving, a failing health check, a 5xx spike on a user path, or bad writes. Any other ❌ is **contained**: the breakage is real but limited, for example one non-critical endpoint, or a background job that will retry.
 

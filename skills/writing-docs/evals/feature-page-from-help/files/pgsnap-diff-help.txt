@@ -1,0 +1,31 @@
+pgsnap diff - compare two snapshots, or a snapshot against a live database
+
+USAGE
+  pgsnap diff <base> <target> [flags]
+
+  <base> and <target> are snapshot names (see `pgsnap list`), snapshot files
+  (*.pgsnap), or a live connection in the form live:<dsn>.
+
+FLAGS
+  --schema-only            Compare DDL only; skip row data
+  --data-only              Compare row data only; skip DDL
+  -t, --table <pattern>    Only tables matching glob (repeatable). Default: all
+  --exclude <pattern>      Skip tables matching glob (repeatable)
+  --max-rows <n>           Stop diffing a table after n differing rows (default 1000)
+  --key <col[,col]>        Override primary key for tables without one
+  --format <text|json|sql> Output format (default text)
+  -o, --output <path>      Write result to file instead of stdout
+  --baseline <path>        Save the target snapshot as a baseline file after diffing
+  --fail-on-diff           Exit 1 when any difference is found (default: exit 0)
+  --timeout <duration>     Per-table statement timeout (default 30s)
+
+GLOBAL FLAGS
+  --store <path>           Snapshot store directory (default ~/.pgsnap)
+  --json                   JSON output
+  -v, --verbose            Verbose logging
+
+EXIT CODES
+  0  no differences (or differences found without --fail-on-diff)
+  1  differences found with --fail-on-diff
+  2  usage error
+  3  connection or permission error

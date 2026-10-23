@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: rewrite-bloated-readme-section
+expected_outcome: |
+  README-getting-started.md rewritten in a compact, declarative reference style: every
+  fact from the original preserved (defaults, limits, error behaviour, the three stores,
+  the Express middleware, the keyGenerator caveat), all chatty filler removed, code first
+  with short paragraphs under it, an options table, no "we"/"let's"/"simply"/"just".
+context:
+  scaffold_script: place-files.sh

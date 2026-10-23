@@ -1,0 +1,30 @@
+---
+title: "Changelog"
+navTitle: "Changelog"
+---
+
+## v0.11.2
+
+<p className="text-[#888] text-sm">October 9, 2026</p>
+
+### Bug Fixes
+
+- Fixed **snapshot manifests** so row counts are written for partitioned tables instead of `null` (#409)
+- Fixed **`pgsnap prune`** so it never deletes the most recent snapshot even when `PGSNAP_KEEP` is `0` (#411)
+
+---
+
+## v0.11.0
+
+<p className="text-[#888] text-sm">September 24, 2026</p>
+
+### New Features
+
+- Added **`pgsnap diff`** for comparing two snapshots or a snapshot against a live database, with text and JSON output (#398)
+- Added **`--timeout`** per-table statement timeout to `snapshot` and `diff` (#402)
+
+### Bug Fixes
+
+- Fixed **zstd decompression** on macOS arm64 builds that failed with `invalid frame header` for snapshots over 4 GiB (#400)
+
+---

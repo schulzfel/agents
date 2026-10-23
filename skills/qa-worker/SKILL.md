@@ -40,7 +40,7 @@ You have what a user has: a terminal and a browser, each a session only you driv
 
 ## Evidence
 
-`.superpowers/qa/evidence/<campaign>/c<N>/<ID>/`: `NN-<what>.png` for every dialog you assert on and for the state before and after every action; `NN-<what>.txt` for terminal output and sink excerpts; every count you compare; every error. Group helpers in `c<N>/<group>/`. Screenshots are reported as taken. Never `/tmp`, never anywhere under `~` outside the checkout.
+`.artifacts/qa/evidence/<campaign>/c<N>/<ID>/`: `NN-<what>.png` for every dialog you assert on and for the state before and after every action; `NN-<what>.txt` for terminal output and sink excerpts; every count you compare; every error. Group helpers in `c<N>/<group>/`. Screenshots are reported as taken. Never `/tmp`, never anywhere under `~` outside the checkout.
 
 ## Report
 

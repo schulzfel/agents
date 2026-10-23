@@ -15,7 +15,7 @@ After implementation, before cycle 1, against the installed candidate. **One mat
 
 ## Matrix contract
 
-File `.superpowers/qa/<date>-<topic>-qa-matrix.md`. Sections in this order:
+File `.artifacts/qa/<date>-<topic>-qa-matrix.md`. Sections in this order:
 
 1. Title and **bundle under test**: commit or branch, then "what changed and therefore what this matrix targets", one line per change.
 2. **Rules of the exercise**: pointer to the `qa-worker` skill and to the campaign brief; lane-specific overrides only.
@@ -30,7 +30,7 @@ Coverage: every surface the change touched (dashboard, portal, CLI human and mac
 
 ## Campaign brief
 
-`.superpowers/qa/evidence/<campaign>/AGENT-BRIEF.md`, written once, referenced by every cycle brief: surfaces allowed and forbidden, allowed non-UI evidence (the sink log; lane logs explain a FAIL and never award a PASS), the naming scheme, lane facts measured at bring-up (addresses, accounts, timing), the evidence directory, the per-row report shape from `qa-worker`, and the QA worktree agents create their sessions in (one agent-tui session and one named agent-browser session each). Tool instructions read "per the qa-worker skill"; no command syntax. The campaign brief also fixes, before cycle 1, the **evidence rules the gate will enforce** (what a PASS must quote and attach), and one row is run end to end under them before the cycle starts: rules learned mid-campaign send passing rows back for format alone.
+`.artifacts/qa/evidence/<campaign>/AGENT-BRIEF.md`, written once, referenced by every cycle brief: surfaces allowed and forbidden, allowed non-UI evidence (the sink log; lane logs explain a FAIL and never award a PASS), the naming scheme, lane facts measured at bring-up (addresses, accounts, timing), the evidence directory, the per-row report shape from `qa-worker`, and the QA worktree agents create their sessions in (one agent-tui session and one named agent-browser session each). Tool instructions read "per the qa-worker skill"; no command syntax. The campaign brief also fixes, before cycle 1, the **evidence rules the gate will enforce** (what a PASS must quote and attach), and one row is run end to end under them before the cycle starts: rules learned mid-campaign send passing rows back for format alone.
 
 ## Cycle procedure
 
@@ -51,7 +51,7 @@ After each cycle record in `evidence/<campaign>/CONVERGENCE.md` the open `blocke
 ## Standing rules
 
 - Verdicts PASS / FAIL / BLOCKED / N/A. Severity: blocker (data loss, duplicate attempt, lost message, unusable surface), major (wrong state, wrong count, refusal with the wrong reason), minor (wording, sub-second ordering, a badge that clears itself), note.
-- Evidence, briefs and defect lists only under `.superpowers/qa/`. Never `/tmp`, never `~`.
+- Evidence, briefs and defect lists only under `.artifacts/qa/`. Never `/tmp`, never `~`.
 - QA agents interact as a real user: an agent-tui session and a named agent-browser session each. Owner go-ahead before the first surface-driving agent; ≤ 2 at once; one terminal and one browser session per agent, created by the agent inside the QA worktree; an agent touches only sessions it created, confirms they are its own before the first input, closes them at the end and verifies they are gone. The `worker` and `qa-worker` skills carry the wording; every brief inherits it.
 - A leak report from the owner means close the leak (fix the brief, resume the agent), not stop the campaign.
 

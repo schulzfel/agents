@@ -53,7 +53,7 @@ UNAFFECTED: <slices you could still execute> | none
 
 ### Standing rules (apply to every brief)
 
-- Write only inside the repository checkout. Scratch and evidence go in the repo's gitignored `.superpowers/`; never `/tmp`, never anywhere under `~` outside the checkout.
+- Write only inside the repository checkout. Scratch and evidence go in the repo's gitignored `.artifacts/`; never `/tmp`, never anywhere under `~` outside the checkout.
 - No commit, push, branch, tag, or PR unless the brief says so. When it does: `git commit -m "<msg>" -- <paths>`; never `git add .`, `-a`, or `--amend`.
 - No irreversible or outward-facing action (deploy, migration apply, data deletion, external post, secret write) unless the brief names that exact action.
 - No report, summary or analysis files; findings go in your final message.

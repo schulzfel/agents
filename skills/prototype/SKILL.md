@@ -16,7 +16,7 @@ Not for: a change with no screen; one label or one field (describe it in chat); 
 ## Procedure
 
 1. **Settle the behavior.** A prototype renders decisions; it does not find requirements. It comes after the design is approved (a spec, or a design approved in this conversation) and before the implementation plan. List every surface the feature touches: each new screen, flow and dialog, each nav change, each existing screen that changes.
-2. **Find the previous prototypes.** They are the fast track and the style guide. Look in this checkout (`ls -d .superpowers/prototypes/*/`), in the main checkout when this one is a worktree (`git worktree list`), and wherever the owner says earlier ones live. Prefer one the owner ratified: a spec names it (`grep -rn "normative for UI" .superpowers/specs`). `node <this folder>/scripts/outline.mjs <file>` shows what each holds without reading it. Then settle what this prototype takes from them:
+2. **Find the previous prototypes.** They are the fast track and the style guide. Look in this checkout (`ls -d .artifacts/prototypes/*/`), in the main checkout when this one is a worktree (`git worktree list`), and wherever the owner says earlier ones live. Prefer one the owner ratified: a spec names it (`grep -rn "normative for UI" .artifacts/specs`). `node <this folder>/scripts/outline.mjs <file>` shows what each holds without reading it. Then settle what this prototype takes from them:
    - **Same app:** the newest ratified one is the base. The builder starts from a copy of it and keeps its kit: utilities, UI primitives, shell, runtime.
    - **Another app in this repo:** the builder ports its mechanics (runtime, scenario runner, Scenarios panel) and whatever the two apps really share, and builds this app's shell from source.
    - **None:** this is the project's first. The builder builds the kit as well as the feature, from the app's own source and `builder-guide.md`. It takes longer, so tell the owner; the next one starts from a copy of it.
@@ -32,7 +32,7 @@ Not for: a change with no screen; one label or one field (describe it in chat); 
 9. **Show it** and ask for ratification.
 10. **Write the ratification into the spec**, then plan or implement.
 
-Output path, always: `.superpowers/prototypes/<YYYY-MM-DD>-<feature>-ui-prototype/content/<feature>-ui-prototype-v1.html`, with your `brief.md` and the builder's `scratch/` beside `content/`. The folder must be gitignored (`git check-ignore -q .superpowers`); if it is not, tell the owner before anything is written there.
+Output path, always: `.artifacts/prototypes/<YYYY-MM-DD>-<feature>-ui-prototype/content/<feature>-ui-prototype-v1.html`, with your `brief.md` and the builder's `scratch/` beside `content/`. The folder must be gitignored (`git check-ignore -q .artifacts`); if it is not, tell the owner before anything is written there.
 
 ## Gate
 
