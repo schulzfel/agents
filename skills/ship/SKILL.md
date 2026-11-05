@@ -155,6 +155,7 @@ Run every check below and record the results in `run.md`. A **blocker** is a ❌
 
 ```
 ## ship · <branch> → <target> · <PR|no-pr>
+
 | Check     | Status | Note |
 |-----------|--------|------|
 | Deploy map| ✅ | merge → GH Actions `deploy.yml` → Argo `api-prod` |
@@ -164,6 +165,7 @@ Run every check below and record the results in `run.md`. A **blocker** is a ❌
 | Infra     | ✅ | bucket `invoices-prod` exists |
 | Migrations| ✅ | additive, runs as pre-sync hook |
 | Baseline  | ✅ | rev `a1b2c3d`, 2 known error signatures |
+
 Next: waiting on STRIPE_WEBHOOK_SECRET
 ```
 
@@ -274,6 +276,7 @@ Every run ends here: a finished deploy, a `preflight` stop, a rollback, or a run
 
 ```
 ## ship · ✅ done | ↩︎ rolled back | ⚠️ needs attention
+
 | | |
 |---|---|
 | Shipped  | PR #123 → main @ `abc1234` |
