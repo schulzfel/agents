@@ -45,11 +45,13 @@ Before your first production command, confirm that every CLI context (gcloud pro
 
 ## Reporting
 
-The user should be able to read every message in ten seconds.
+The user should be able to read every message in ten seconds and know what is about to happen to production, or what just happened to it.
 
 - Send a status block only at the end of a phase, on each watch tick, and when something goes wrong.
-- Use tables and one-line bullets. Mark status with ✅ ⚠️ ❌ and use one word per verdict.
-- Summarize what command output shows. If you quote evidence, use at most three log lines, trimmed.
+- Lead with the deployment, not the checklist: what changes, which services get a new revision, how it gets there, how long that usually takes, what you will watch, and what you would roll back to. Name the concrete things: services, revisions, build or run IDs, routes, times.
+- Report checks by exception. Checks that passed share one line (`clear: rebase, env vars, infra, migrations`). Only a check with a problem gets its own row.
+- Put no mark on anything that is fine. ⚠️ and ❌ flag a problem and nothing else, so a mark always means there is something to read. Give each verdict in one word: ready, blocked, healthy, degraded, broken.
+- Use tables and one-line bullets. Summarize what command output shows. If you quote evidence, use at most three log lines, trimmed.
 - End every block with `Next:` and one line.
 - Find facts yourself. How the repo deploys, where things run, and what is configured can all be found out from the repo, memory, git history and the CLIs. If a call is safe and yours to make, make it and state it in one line.
 - Questions are only for decisions that belong to the user: intent, or a risk trade-off. Ask one or two, each in one line, with options and your recommendation. Use multiple choice when the harness offers a question tool. For example: "Migration drops `users.legacy_id`, which the live code still reads. Split into two deploys (recommended), or ship now and accept errors during the rollout?"
@@ -125,7 +127,7 @@ For per-platform commands, read only the matching sections of [PLATFORMS.md](PLA
 
 ## Phase 2: Preflight
 
-Run every check below and record the results in `run.md`. A **blocker** is a ❌ that would break production if you shipped now.
+Run every check below and record the results in `run.md`. A **blocker** is a failed check that would break production if you shipped now.
 
 1. **Git state.** Ship only committed work. If the working tree is dirty, ask in one line whether to commit those changes first. Give the file count and name up to three of the files. If HEAD has no commits ahead of the target, there is nothing to ship, so stop. If you are on the target branch without `no-pr`, ask whether to switch to `no-pr` or move the commits to a new branch.
 2. **Rebase.** If `git rev-list --count HEAD..origin/<target>` is above zero, the target has moved, so rebase onto `origin/<target>`. Resolve mechanical conflicts yourself (lockfiles, imports, adjacent edits). Stop on anything that needs a judgment call about behavior, and list the conflicting files.
@@ -137,8 +139,8 @@ Run every check below and record the results in `run.md`. A **blocker** is a ❌
 
    | Variable | Read at | Must live in | Prod | Fix |
    |---|---|---|---|---|
-   | `STRIPE_WEBHOOK_SECRET` | `src/billing/webhook.ts:12` | Secret Manager → ExternalSecret `api-env` | ❌ missing | You: create `STRIPE_WEBHOOK_SECRET` in Secret Manager (project `acme-prod`) |
-   | `FEATURE_X_URL` | `config/schema.ts:40` | `k8s/api/deployment.yaml` env | ❌ not wired | Me: add `secretKeyRef` to the manifest (in this PR) |
+   | `STRIPE_WEBHOOK_SECRET` | `src/billing/webhook.ts:12` | Secret Manager → ExternalSecret `api-env` | missing | You: create `STRIPE_WEBHOOK_SECRET` in Secret Manager (project `acme-prod`) |
+   | `FEATURE_X_URL` | `config/schema.ts:40` | `k8s/api/deployment.yaml` env | not wired | Me: add `secretKeyRef` to the manifest (in this PR) |
 
    Use these values for the Prod column: `missing`, `empty`, `not wired`. Start each Fix with its owner. `You:` gives the user the store, the exact key name, and the scope (project, environment, namespace). `Me:` is a repo change you make in this branch. When the user says the values are in, check presence again before continuing.
 5. **Infra.** For each new resource the diff depends on (bucket, queue/topic, database/table, service account/IAM binding, DNS/domain, namespace/CRD, third-party webhook or key), confirm it exists in production. Alternatively, confirm the pipeline creates it before the code needs it. If IaC is involved, run a plan. Changes in the plan that come from outside this diff are drift: mark them ⚠️ and name them.
@@ -153,20 +155,36 @@ Run every check below and record the results in `run.md`. A **blocker** is a ❌
 
 **Gate:** send the briefing. If there are blockers, stop, list them with fixes, and resume once they are resolved and re-verified. If the argument was `preflight`, skip to Phase 5. Otherwise continue to Phase 3 with no further confirmation.
 
+The **briefing** describes the deployment you are about to make. The preflight is a single row of it, not its subject.
+
+| Row | What it says |
+|---|---|
+| _(heading)_ | `## ship · <branch> → <target> · <PR #n or no-pr> · <ready, blocked, or waiting on what>` |
+| _(lead line)_ | What the change does in production, in one sentence someone who uses the product would understand. |
+| Change | Commits and files, then the footprint: the routes, jobs and tables the diff touches. |
+| Rollout | Every service that gets a new revision, and which of them carry the change. Say so when the pipeline redeploys services the diff does not touch. |
+| Pipeline | The trigger and each stage this change passes through, with what the stage does for this change (`migrate: none new`), then the usual Merge → T0 from History, or `unknown` on a first run. |
+| Rollback | The live revision from the baseline, and the deploy map's rollback method. |
+| Watch | The tier and its reason, the number of ticks and when the last one lands, the smoke requests, and the baseline you judge against. |
+| Preflight | `clear: <checks>` when every check passed. Otherwise each problem in a few words, with its table below the briefing. |
+
+Add a row for anything still running, such as the local gate, and drop it once it is done.
+
 ```
-## ship · <branch> → <target> · <PR|no-pr>
+## ship · feat/stripe-invoices → main · PR #412 · blocked
 
-| Check     | Status | Note |
-|-----------|--------|------|
-| Deploy map| ✅ | merge → GH Actions `deploy.yml` → Argo `api-prod` |
-| Rebase    | ✅ | 3 behind, rebased clean |
-| Impact    | high | adds migration `0042_add_invoices` |
-| Env vars  | ❌ | 1 missing, 1 not wired (table below) |
-| Infra     | ✅ | bucket `invoices-prod` exists |
-| Migrations| ✅ | additive, runs as pre-sync hook |
-| Baseline  | ✅ | rev `a1b2c3d`, 2 known error signatures |
+Records paid Stripe invoices: Stripe calls `POST /webhooks/stripe` and the API stores each invoice in a new `invoices` table.
 
-Next: waiting on STRIPE_WEBHOOK_SECRET
+| Deployment | |
+|---|---|
+| Change    | 4 commits, 11 files · new route `POST /webhooks/stripe`, new table `invoices` |
+| Rollout   | `api` and `worker` get new revisions; the change is in `api` only |
+| Pipeline  | merge → GH Actions `deploy.yml` (build, push image) → Argo `api-prod` sync, migration `0042_add_invoices` as pre-sync hook · usually 9 min |
+| Rollback  | revert on `main`; Argo syncs back to `a1b2c3d`, live now |
+| Watch     | high (migration) · 6 ticks to T+63m · smoke `/healthz`, unsigned `POST /webhooks/stripe` returns 400 · baseline: 2 known error signatures |
+| Preflight | ❌ env vars: 1 missing, 1 not wired (table below) · rebase, infra, migrations clear |
+
+Next: waiting on you to create `STRIPE_WEBHOOK_SECRET`; wiring `FEATURE_X_URL` meanwhile.
 ```
 
 ## Phase 3: Ship
@@ -197,7 +215,19 @@ Run every wait in this phase in the background: `gh pr checks --watch --fail-fas
 3. Take the usual Merge → T0 time from the History in memory. If the pipeline runs past twice that, investigate it instead of continuing to wait.
 4. A pipeline failure after the merge means the target branch is broken. Handle it as an incident.
 
-**Gate:** the shipped SHA is serving all production traffic: rollout complete and every replica on the new revision. This moment is **T0**.
+**Gate:** the shipped SHA is serving all production traffic: rollout complete and every replica on the new revision. This moment is **T0**. Report what the deploy actually did:
+
+```
+## ship · live · `abc1234` on main · T0 14:32
+
+| Deployment | |
+|---|---|
+| Pipeline | GH Actions run 8812345 (build 4m) → Argo `api-prod` sync, `0042_add_invoices` applied · merge → T0 11m |
+| Live     | `api` rev `d4e5f6a`, 3/3 ready, all traffic · `worker` rev `d4e5f6a`, 2/2 ready |
+| Rollback | `a1b2c3d` |
+
+Next: first watch tick at T+1m (14:33).
+```
 
 ## Phase 4: Watch
 
@@ -218,17 +248,18 @@ Wait out each interval with a background `sleep`. Each tick runs four checks ove
 
 Give each tick a verdict:
 
-- ✅ **healthy:** matches the baseline.
-- ⚠️ **degraded:** a new error signature at low volume, or a metric above the baseline but recovering. Investigate it and continue the schedule. If the same ⚠️ appears on two consecutive ticks, it becomes an incident.
-- ❌ **broken:** a failed rollout or crashloop, a failing health check, a new recurring error on a user path, an error rate clearly above the baseline, or any sign of bad writes. This is an incident.
+- **healthy:** matches the baseline.
+- **degraded:** a new error signature at low volume, or a metric above the baseline but recovering. Investigate it and continue the schedule. If the same problem is degraded on two consecutive ticks, it becomes an incident.
+- **broken:** a failed rollout or crashloop, a failing health check, a new recurring error on a user path, an error rate clearly above the baseline, or any sign of bad writes. This is an incident.
 
-Report each tick on one line, and append it to `run.md`:
+Report each tick on one line, and append it to `run.md`. A degraded tick starts with ⚠️ and a broken one with ❌. A healthy tick gets no mark:
 
 ```
-T+7m ✅ 3/3 ready, 0 restarts · errors: 2 known, 0 new · /healthz 200 · next T+15m
+T+7m healthy · `api` 3/3 ready on `d4e5f6a`, 0 restarts · errors: 2 known, 0 new · /healthz 200 · next T+15m
+T+15m ⚠️ degraded · new `TimeoutError` in `invoices.ts:88`, 3 in 8m · investigating · next T+31m
 ```
 
-**Gate:** the last tick of the schedule is ✅ or ⚠️ with no open question, or the run moved into an incident.
+**Gate:** the last tick of the schedule is healthy, or degraded with no open question, or the run moved into an incident.
 
 ## Incident
 
@@ -236,7 +267,7 @@ Stop the watch schedule. Then decide whether this is an outage.
 
 An outage belongs to everyone. Restore service whichever deploy caused it, by rolling back to the last revision before the change the evidence points at. A contained problem belongs to the run whose footprint it traces to.
 
-An **outage** means users or a critical system can no longer do what worked before the deploy. Examples: no healthy replicas serving, a failing health check, a 5xx spike on a user path, or bad writes. Any other ❌ is **contained**: the breakage is real but limited, for example one non-critical endpoint, or a background job that will retry.
+An **outage** means users or a critical system can no longer do what worked before the deploy. Examples: no healthy replicas serving, a failing health check, a 5xx spike on a user path, or bad writes. Any other broken tick is **contained**: the breakage is real but limited, for example one non-critical endpoint, or a background job that will retry.
 
 **Outage:**
 
@@ -275,12 +306,18 @@ Every run ends here: a finished deploy, a `preflight` stop, a rollback, or a run
 2. **Report:**
 
 ```
-## ship · ✅ done | ↩︎ rolled back | ⚠️ needs attention
+## ship · done | rolled back | needs attention
 
-| | |
+<What is now live in production, in one sentence.>
+
+| Deployment | |
 |---|---|
-| Shipped  | PR #123 → main @ `abc1234` |
-| Live     | rev `xyz`, 3/3 ready since T0 <time> |
-| Health   | 6/6 ticks ✅ over 63m |
-| Follow-up| <drift, ⚠️ signatures, or cleanup worth a ticket — or "none"> |
+| Shipped   | PR #123 → main @ `abc1234` · 4 commits |
+| Deploy    | GH Actions run 8812345 → Argo `api-prod` · merge → T0 11m, T0 14:32 |
+| Live      | `api` rev `d4e5f6a`, 3/3 ready · `worker` rev `d4e5f6a`, 2/2 ready |
+| Health    | 6 of 6 ticks healthy over 63m · 0 new error signatures |
+| Rollback  | `a1b2c3d`, by revert on `main` |
+| Follow-up | <drift, degraded signatures, or cleanup worth a ticket, or "none"> |
 ```
+
+After a rollback, keep the same rows: Live names the revision you restored, and the lead line says why. After a `preflight` stop, the briefing already says everything, so report in one line that nothing was pushed.
